@@ -14,46 +14,49 @@ class Game
 {
     constructor()
     {
-        this.field = new Field(40, 24);
-        this.field.GenerateLevel();
-
-        this.player = this.field.player;
-
         window.addEventListener('keydown', this.KeyDown.bind(this));
     }
 
     init()
     {
+        this.field = new Field(40, 24);
+        this.field.GenerateLevel();
         this.field.Render();
     }
 
     KeyDown(e)
     {
+        if(this.field.player == null)
+        {
+            this.init();
+            return;
+        }
+
         switch(e.code)
         {
             case 'KeyW':
             case 'ArrowUp':
-                this.player.Move(0, -1);
+                this.field.player.Move(0, -1);
                 break;
                 
             case 'KeyA':
             case 'ArrowLeft':
-                this.player.Move(-1, 0);
+                this.field.player.Move(-1, 0);
                 break;
                 
             case 'KeyS':
             case 'ArrowDown':
-                this.player.Move(0, 1);
+                this.field.player.Move(0, 1);
                 break;
                 
             case 'KeyD':
             case 'ArrowRight':
-                this.player.Move(1, 0);
+                this.field.player.Move(1, 0);
                 break;
 
             case 'Space':
                 e.preventDefault();
-                this.player.Attack();
+                this.field.player.Attack();
                 break;
         }
     }
@@ -496,6 +499,7 @@ class Entity extends Tile
     {
         super(x, y, _field, _type);
 
+        this.alive     = true;
         this.maxHealth = _maxHealth;
         this._health   = this.maxHealth;
 
@@ -538,9 +542,12 @@ class Entity extends Tile
     {
         this.health -= _damage;
         if(this.health <= 0)
-        {
-            this.field.ReplaceTile(this, TILE_VOID);
-        }
+            this.Die();
+    }
+    Die()
+    {
+        this.alive = false;
+        this.field.ReplaceTile(this, TILE_VOID);
     }
 
     get health()
@@ -592,6 +599,13 @@ class Player extends Entity
             this.field.Tick();
 
         return moved;
+    }
+
+    Die()
+    {
+        super.Die();
+        alert('Игра окончена!\nНажмите любую клавишу, чтобы начать заново.');
+        this.field.player = null;
     }
 }
 class Enemy extends Entity
@@ -659,6 +673,8 @@ class Hunter extends Enemy
     DoJob()
     {
         let player = this.field.FindTilesOfType(TILE_PLAYER)[0];
+        if(player == null)
+            return;
 
         let dx = player.x - this.x;
         let dy = player.y - this.y;
