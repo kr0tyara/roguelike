@@ -355,10 +355,10 @@ class Field
 
     Tick()
     {
-        let enemies = this.tiles.filter((_tile) => _tile instanceof Enemy);
+        let entities = this.tiles.filter((_tile) => _tile instanceof Entity);
 
-        for(let i in enemies)
-            enemies[i].OnTick();
+        for(let i in entities)
+            entities[i].OnTick();
     }
 }
 
@@ -537,6 +537,10 @@ class Entity extends Tile
     {
         _item.OnConsume(this);
     }
+    
+    OnTick()
+    {
+    }
 
     Hurt(_damage)
     {
@@ -579,6 +583,9 @@ class Player extends Entity
     constructor(x, y, _field)
     {
         super(x, y, _field, TILE_PLAYER, 100, 35);
+
+        this.immunityTime = 2;
+        this.immunityTick = 0;
     }
 
     Attack()
@@ -604,11 +611,24 @@ class Player extends Entity
     Move(_dx, _dy)
     {
         let moved = super.Move(_dx, _dy);
-
-        if(moved)
-            this.field.Tick();
+        this.field.Tick();
 
         return moved;
+    }
+
+    OnTick()
+    {
+        if(this.immunityTick > 0)
+            this.immunityTick--;
+    }
+
+    Hurt(_damage)
+    {
+        if(this.immunityTick > 0)
+            return;
+
+        super.Hurt(_damage);
+        this.immunityTick = this.immunityTime;
     }
 
     Die()
