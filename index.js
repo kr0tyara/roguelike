@@ -15,11 +15,41 @@ class Game
     {
         this.field = new Field(40, 24);
         this.field.GenerateLevel();
+
+        this.player = this.field.player;
+
+        window.addEventListener('keydown', this.KeyDown.bind(this));
     }
 
     init()
     {
         this.field.Render();
+    }
+
+    KeyDown(e)
+    {
+        switch(e.key)
+        {
+            case 'w':
+            case 'ArrowUp':
+                this.field.Move(this.player, this.player.x, this.player.y - 1);
+                break;
+                
+            case 'a':
+            case 'ArrowLeft':
+                this.field.Move(this.player, this.player.x - 1, this.player.y);
+                break;
+                
+            case 's':
+            case 'ArrowDown':
+                this.field.Move(this.player, this.player.x, this.player.y + 1);
+                break;
+                
+            case 'd':
+            case 'ArrowRight':
+                this.field.Move(this.player, this.player.x + 1, this.player.y);
+                break;
+        }
     }
 }
 
@@ -38,9 +68,11 @@ class Field
             let x = i % this.width;
             let y = Math.floor(i / this.width);
 
-            let tile = new Tile(x, y, TILE_WALL);
+            let tile = new Tile(x, y, TILE_VOID);
             this.tiles[i] = tile;
         }
+
+        this.player = null;
     }
 
     Render()
@@ -48,7 +80,10 @@ class Field
         Utils.Empty(this.container);
 
         for(let i in this.tiles)
-            this.container.append(this.tiles[i].html);
+        {
+            let tile = this.tiles[i];
+            this.container.append(tile.html);
+        }
     }
 
     GenerateLevel()
@@ -62,11 +97,12 @@ class Field
             hallwaysY: {min: 3, max: 5},
 
             potions: {count: 10},
-            swords: {count: 2},
+            swords:  {count: 2},
+            enemies: {count: 10},
         };
 
         for(let i in this.tiles)
-            this.SetTile(this.tiles[i], TILE_WALL);
+            this.ReplaceTile(this.tiles[i], TILE_WALL);
 
         let rooms = this.MakeRooms(params.rooms, params.width, params.height);
         for(let i in rooms)
@@ -75,25 +111,28 @@ class Field
 
             for(let x = room.x0; x < room.x1; x++)
                 for(let y = room.y0; y < room.y1; y++)
-                    this.SetTileAt(x, y, TILE_VOID);
+                    this.ReplaceTileAt(x, y, TILE_VOID);
         }
 
         let hx = this.MakeHallways(rooms, params.hallwaysX, true);
         for(let i in hx)
         {
             for(let x = 0; x < this.width; x++)
-                this.SetTileAt(x, hx[i], TILE_VOID);
+                this.ReplaceTileAt(x, hx[i], TILE_VOID);
         }
 
         let hy = this.MakeHallways(rooms, params.hallwaysY, false);
         for(let i in hy)
         {
             for(let y = 0; y < this.height; y++)
-                this.SetTileAt(hy[i], y, TILE_VOID);
+                this.ReplaceTileAt(hy[i], y, TILE_VOID);
         }
 
         this.Spawn(TILE_SWORD,  params.swords.count);
         this.Spawn(TILE_POTION, params.potions.count);
+        this.Spawn(TILE_ENEMY,  params.enemies.count);
+
+        this.player = this.Spawn(TILE_PLAYER, 1)[0];
     }
 
     MakeRooms(_limit, _widthLimit, _heightLimit)
@@ -169,12 +208,18 @@ class Field
             return;
         }
 
+        let newTiles = [];
         for(let i = 0; i < _count; i++)
         {
-            let tile = Utils.RandomArray(freeTiles);
-            this.SetTile(tile, _tile);
+            let place = Utils.RandomArray(freeTiles);
+            
+            let tile = this.ReplaceTile(place, _tile);
+            newTiles.push(tile);
+
             freeTiles.splice(freeTiles.indexOf(tile), 1);
         }
+
+        return newTiles;
     }
 
     GetTile(x, y)
@@ -184,24 +229,82 @@ class Field
         
         return this.tiles[x + y * this.width];
     }
-    SetTile(_tile, _type)
+    ReplaceTile(_tile, _type)
     {
-        if(_tile.type == _type)
+        return this.CreateTile(_tile.x, _tile.y, _type);
+    }
+    ReplaceTileAt(x, y, _type)
+    {
+        return this.CreateTile(x, y, _type);
+    }
+    CreateTile(x, y, _type)
+    {
+        let existingTile = this.GetTile(x, y);
+        if(existingTile == null)
             return;
 
-        _tile.type = _type;
-        _tile.Render();
-        this.container.append(_tile.html);
+        if(existingTile.html != null)
+            existingTile.html.remove();
+
+        let tileClass = Tile;
+        switch(_type)
+        {
+            case TILE_PLAYER:
+                tileClass = Player;
+                break;
+            
+            case TILE_ENEMY:
+                tileClass = Enemy;
+                break;
+
+            case TILE_SWORD:
+                tileClass = Sword;
+                break;
+
+            case TILE_POTION:
+                tileClass = Potion;
+                break;
+        }
+
+        let tile = new tileClass(x, y, _type);
+        tile.Init();
+        this.container.append(tile.html);
+        this.tiles[x + y * this.width] = tile;
+        return tile;
     }
-    SetTileAt(x, y, _type)
+
+    IsTileFree(x, y)
     {
         let tile = this.GetTile(x, y);
-        if(tile == null || tile.type == _type)
+
+        if(tile == null)
+            return true;
+
+        return tile.type == TILE_VOID;
+    }
+    Move(_tile, x, y)
+    {
+        let path = this.GetTile(x, y);
+        if(path == null || !path.walkable)
             return;
 
-        tile.type = _type;
-        tile.Render();
-        this.container.append(tile.html);
+        path.x = _tile.x;
+        path.y = _tile.y;
+
+        _tile.x = x;
+        _tile.y = y;
+
+        let i = this.tiles.indexOf(path);
+        let j = this.tiles.indexOf(_tile);
+        
+        this.tiles[i] = _tile;
+        this.tiles[j] = path;
+
+        if(path.consumable)
+        {
+            path.Consume(_tile);
+            this.ReplaceTile(path, TILE_VOID);
+        }
     }
 }
 
@@ -209,25 +312,25 @@ class Tile
 {
     constructor(x, y, _type)
     {
-        this.x      = x;
-        this.y      = y;
-        this.type   = _type;
+        this._x     = x;
+        this._y     = y;
+        this._type  = _type;
 
-        this.html = null;
+        this.html   = null;
+        this.walkable = _type == TILE_VOID;
+        this.consumable = false;
+    }
+
+    Init()
+    {
         this.Render();
     }
-
-    get className()
-    {
-        return TILE_CLASSES[this.type];
-    }
-
+    
     Render()
     {
         if(this.html != null)
         {
-            this.html.remove();
-            this.html = null;
+            this.Dispose();
         }
 
         let tile = document.createElement('div');
@@ -239,6 +342,153 @@ class Tile
         tile.style.top  = `${TILE_SIZE * this.y}px`;
         tile.style.left = `${TILE_SIZE * this.x}px`;
         this.html = tile;
+    }
+
+    Dispose()
+    {
+        this.html.remove();
+        this.html = null;
+    }
+
+    set x(_value)
+    {
+        this._x = _value;
+        if(this.html != null)
+            this.html.style.left = `${this._x * TILE_SIZE}px`;
+
+        return this._x;
+    }
+    get x()
+    {
+        return this._x;
+    }
+
+    set y(_value)
+    {
+        this._y = _value;
+        if(this.html != null)
+            this.html.style.top = `${this._y * TILE_SIZE}px`;
+
+        return this._x;
+    }
+    get y()
+    {
+        return this._y;
+    }
+
+    set type(_value)
+    {
+        this._type = _value;
+        if(this.html != null)
+            this.html.className = `tile ${this.className}`;
+
+        return this._type;
+    }
+    get type()
+    {
+        return this._type;
+    }
+
+    get className()
+    {
+        return TILE_CLASSES[this.type];
+    }
+}
+
+class Consumable extends Tile
+{
+    constructor(x, y, _type)
+    {
+        super(x, y, _type);
+
+        this.walkable   = true;
+        this.consumable = true;
+    }
+
+    Consume(_by)
+    {
+    }
+}
+class Potion extends Consumable
+{
+    constructor(x, y)
+    {
+        super(x, y, TILE_POTION);
+    }
+
+    Consume(_by)
+    {
+        _by.health = _by.maxHealth;
+    }
+}
+class Sword extends Consumable
+{
+    constructor(x, y)
+    {
+        super(x, y, TILE_SWORD);
+    }
+
+    Consume(_by)
+    {
+        _by.attack += 35;
+    }
+}
+
+class Entity extends Tile
+{
+    constructor(x, y, _type, _maxHealth)
+    {
+        super(x, y, _type);
+
+        this.maxHealth = _maxHealth;
+        this._health   = this.maxHealth;
+
+        this.attack    = 35;
+    }
+
+    Render()
+    {
+        super.Render();
+
+        this.healthBar = document.createElement('div');
+        this.healthBar.className = 'health';
+        this.healthBar.style.width = `${this.health / this.maxHealth * 100}%`;
+        this.html.appendChild(this.healthBar);
+    }
+    Dispose()
+    {
+        super.Dispose();
+
+        this.healthBar.remove();
+        this.healthBar = null;
+    }
+
+    get health()
+    {
+        return this._health;
+    }
+    set health(_value)
+    {
+        this._health = Math.min(_value, this.maxHealth);
+        if(this.healthBar != null)
+            this.healthBar.style.width = `${this._health / this.maxHealth * 100}%`;
+
+        return this._health;
+    }
+}
+
+class Player extends Entity
+{
+    constructor(x, y)
+    {
+        super(x, y, TILE_PLAYER, 100);
+    }
+}
+class Enemy extends Entity
+{
+    constructor(x, y)
+    {
+        super(x, y, TILE_ENEMY, 100);
     }
 }
 
