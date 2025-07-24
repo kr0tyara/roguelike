@@ -303,7 +303,7 @@ class Field
     }
     GetNeighbourTiles(_tile)
     {
-        let rays = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+        let rays = [[0, 1], [1, 0], [0, -1], [-1, 0]];
         let neighbours = [];
         
         for(let i in rays)
@@ -488,7 +488,7 @@ class Sword extends Consumable
 
     OnConsume(_by)
     {
-        _by.attack += 35;
+        _by.attack += (_by instanceof Player ? 35 : 10);
         super.OnConsume(_by);
     }
 }
@@ -541,6 +541,16 @@ class Entity extends Tile
     Hurt(_damage)
     {
         this.health -= _damage;
+
+        if(this.html != null)
+        {
+            this.html.classList.add('hurt');
+            setTimeout(() => {
+                if(this.html != null)
+                    this.html.classList.remove('hurt')
+            }, 200);
+        }
+
         if(this.health <= 0)
             this.Die();
     }
@@ -612,7 +622,10 @@ class Enemy extends Entity
 {
     constructor(x, y, _field, _type)
     {
-        super(x, y, _field, _type, 100, 20);
+        super(x, y, _field, _type, 100, 10);
+
+        this.attackCooldown = 2;
+        this.attackTick = 0;
     }
 
     SniffTarget()
@@ -638,8 +651,17 @@ class Enemy extends Entity
 
     OnTick()
     {
+        if(this.attackTick > 0)
+            this.attackTick--;
+
         if(this.SniffTarget() != null)
-            this.Attack();
+        {
+            if(this.attackTick == 0)
+            {
+                this.Attack();
+                this.attackTick = this.attackCooldown;
+            }
+        }
         else
             this.DoJob();
     }
