@@ -1,0 +1,238 @@
+class Entity extends Tile
+{
+    constructor(x, y, _field, _type, _maxHealth, _attack)
+    {
+        super(x, y, _field, _type);
+
+        this.alive     = true;
+        this.maxHealth = _maxHealth;
+        this._health   = this.maxHealth;
+
+        this.attack    = _attack;
+    }
+
+    Render()
+    {
+        super.Render();
+
+        this.healthBar = document.createElement('div');
+        this.healthBar.className = 'health';
+        this.healthBar.style.width = `${this.health / this.maxHealth * 100}%`;
+        this.html.appendChild(this.healthBar);
+    }
+    Dispose()
+    {
+        super.Dispose();
+
+        if(this.healthBar != null)
+        {
+            this.healthBar.remove();
+            this.healthBar = null;
+        }
+    }
+
+    Move(_dx, _dy)
+    {
+        return this.field.Move(this, this.x + _dx, this.y + _dy);
+    }
+    Attack()
+    {
+    }
+    Consume(_item)
+    {
+        _item.OnConsume(this);
+    }
+    
+    OnTick()
+    {
+    }
+
+    Hurt(_damage)
+    {
+        this.health -= _damage;
+
+        if(this.html != null)
+        {
+            this.html.classList.add('hurt');
+            setTimeout(() => {
+                if(this.html != null)
+                    this.html.classList.remove('hurt')
+            }, 200);
+        }
+
+        if(this.health <= 0)
+            this.Die();
+    }
+    Die()
+    {
+        this.alive = false;
+        this.field.ReplaceTile(this, TILE_VOID);
+    }
+
+    get health()
+    {
+        return this._health;
+    }
+    set health(_value)
+    {
+        this._health = Math.min(_value, this.maxHealth);
+        if(this.healthBar != null)
+            this.healthBar.style.width = `${this._health / this.maxHealth * 100}%`;
+
+        return this._health;
+    }
+}
+
+class Player extends Entity
+{
+    constructor(x, y, _field)
+    {
+        super(x, y, _field, TILE_PLAYER, 100, 35);
+
+        this.immunityTime = 2;
+        this.immunityTick = 0;
+    }
+
+    Attack()
+    {
+        let targets  = this.field.GetNeighbourTiles(this);
+        let attacked = false;
+
+        for(let i in targets)
+        {
+            let target = targets[i];
+
+            if(target instanceof Entity)
+            {
+                target.Hurt(this.attack);
+                attacked = true;
+            }
+        }
+
+        if(attacked)
+            this.field.Tick();
+    }
+
+    Move(_dx, _dy)
+    {
+        let moved = super.Move(_dx, _dy);
+        this.field.Tick();
+
+        return moved;
+    }
+
+    OnTick()
+    {
+        if(this.immunityTick > 0)
+            this.immunityTick--;
+    }
+
+    Hurt(_damage)
+    {
+        if(this.immunityTick > 0)
+            return;
+
+        super.Hurt(_damage);
+        this.immunityTick = this.immunityTime;
+    }
+
+    Die()
+    {
+        super.Die();
+        alert('Игра окончена!\nНажмите любую клавишу, чтобы начать заново.');
+        this.field.player = null;
+    }
+}
+class Enemy extends Entity
+{
+    constructor(x, y, _field, _type)
+    {
+        super(x, y, _field, _type, 100, 10);
+
+        this.attackCooldown = 2;
+        this.attackTick = 0;
+    }
+
+    SniffTarget()
+    {
+        let targets = this.field.GetNeighbourTiles(this);
+        for(let i in targets)
+        {
+            let target = targets[i];
+
+            if(target instanceof Player)
+                return target;
+        }
+
+        return null;
+    }
+
+    Attack()
+    {
+        let target = this.SniffTarget();
+        if(target != null)
+            target.Hurt(this.attack);
+    }
+
+    OnTick()
+    {
+        if(this.attackTick > 0)
+            this.attackTick--;
+
+        if(this.SniffTarget() != null)
+        {
+            if(this.attackTick == 0)
+            {
+                this.Attack();
+                this.attackTick = this.attackCooldown;
+            }
+        }
+        else
+            this.DoJob();
+    }
+
+    DoJob()
+    {
+    }
+}
+
+class Sniffer extends Enemy
+{
+    constructor(x, y, _field)
+    {
+        super(x, y, _field, TILE_ENEMY_SNIFFER);
+    }
+
+    DoJob()
+    {
+        let dir = Utils.RandomArray([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]);
+        this.Move(dir[0], dir[1]);
+    }
+}
+
+class Hunter extends Enemy
+{
+    constructor(x, y, _field)
+    {
+        super(x, y, _field, TILE_ENEMY_HUNTER);
+    }
+
+    DoJob()
+    {
+        let player = this.field.FindTilesOfType(TILE_PLAYER)[0];
+        if(player == null)
+            return;
+
+        let dx = player.x - this.x;
+        let dy = player.y - this.y;
+
+        let stepX = dx == 0 ? 0 : dx > 0 ? 1 : -1;
+        let stepY = dy == 0 ? 0 : dy > 0 ? 1 : -1;
+
+        let tryX = Math.abs(dx) > Math.abs(dy);
+
+        let moved = this.Move(tryX ? stepX : 0, tryX ? 0 : stepY);
+        if(!moved)
+            this.Move(tryX ? 0 : stepX, tryX ? stepY : 0);
+    }
+}
