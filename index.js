@@ -60,6 +60,9 @@ class Field
 
             hallwaysX: {min: 3, max: 5},
             hallwaysY: {min: 3, max: 5},
+
+            potions: {count: 10},
+            swords: {count: 2},
         };
 
         for(let i in this.tiles)
@@ -88,6 +91,9 @@ class Field
             for(let y = 0; y < this.height; y++)
                 this.SetTileAt(hy[i], y, TILE_VOID);
         }
+
+        this.Spawn(TILE_SWORD,  params.swords.count);
+        this.Spawn(TILE_POTION, params.potions.count);
     }
 
     MakeRooms(_limit, _widthLimit, _heightLimit)
@@ -124,7 +130,7 @@ class Field
 
         let hallways = [];
         // Добавляем линии, чтобы пересечь все возможные комнаты
-        while(intervals.length > 0)
+        while(intervals.length > 0 && hallways.length < _limit.max)
         {
             let point = intervals[0][1];
             hallways.push(point);
@@ -152,6 +158,23 @@ class Field
         }
 
         return hallways;
+    }
+
+    Spawn(_tile, _count)
+    {
+        let freeTiles = this.tiles.filter((_tile) => _tile.type == TILE_VOID);
+        if(freeTiles.length < _count)
+        {
+            console.error(`Недостаточно свободных клеток!\nДоступно: ${freeTiles.length}\nТребуется: ${_count}`);
+            return;
+        }
+
+        for(let i = 0; i < _count; i++)
+        {
+            let tile = Utils.RandomArray(freeTiles);
+            this.SetTile(tile, _tile);
+            freeTiles.splice(freeTiles.indexOf(tile), 1);
+        }
     }
 
     GetTile(x, y)
