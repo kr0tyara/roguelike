@@ -28,26 +28,30 @@ class Game
 
     KeyDown(e)
     {
-        switch(e.key)
+        switch(e.code)
         {
-            case 'w':
+            case 'KeyW':
             case 'ArrowUp':
                 this.field.Move(this.player, this.player.x, this.player.y - 1);
                 break;
                 
-            case 'a':
+            case 'KeyA':
             case 'ArrowLeft':
                 this.field.Move(this.player, this.player.x - 1, this.player.y);
                 break;
                 
-            case 's':
+            case 'KeyS':
             case 'ArrowDown':
                 this.field.Move(this.player, this.player.x, this.player.y + 1);
                 break;
                 
-            case 'd':
+            case 'KeyD':
             case 'ArrowRight':
                 this.field.Move(this.player, this.player.x + 1, this.player.y);
+                break;
+
+            case 'Space':
+                this.player.Attack();
                 break;
         }
     }
@@ -222,29 +226,13 @@ class Field
         return newTiles;
     }
 
-    GetTile(x, y)
-    {
-        if(x < 0 || x > this.width || y < 0 || y > this.height)
-            return null;
-        
-        return this.tiles[x + y * this.width];
-    }
-    ReplaceTile(_tile, _type)
-    {
-        return this.CreateTile(_tile.x, _tile.y, _type);
-    }
-    ReplaceTileAt(x, y, _type)
-    {
-        return this.CreateTile(x, y, _type);
-    }
     CreateTile(x, y, _type)
     {
         let existingTile = this.GetTile(x, y);
         if(existingTile == null)
             return;
 
-        if(existingTile.html != null)
-            existingTile.html.remove();
+        existingTile.Dispose();
 
         let tileClass = Tile;
         switch(_type)
@@ -273,6 +261,21 @@ class Field
         return tile;
     }
 
+    GetTile(x, y)
+    {
+        if(x < 0 || x > this.width || y < 0 || y > this.height)
+            return null;
+        
+        return this.tiles[x + y * this.width];
+    }
+    ReplaceTile(_tile, _type)
+    {
+        return this.CreateTile(_tile.x, _tile.y, _type);
+    }
+    ReplaceTileAt(x, y, _type)
+    {
+        return this.CreateTile(x, y, _type);
+    }
     IsTileFree(x, y)
     {
         let tile = this.GetTile(x, y);
@@ -282,6 +285,22 @@ class Field
 
         return tile.type == TILE_VOID;
     }
+    GetNeighbourTiles(_tile)
+    {
+        let rays = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]];
+        let neighbours = [];
+        
+        for(let i in rays)
+        {
+            let ray = rays[i];
+            let tile = this.GetTile(_tile.x + ray[0], _tile.y + ray[1]);
+            if(tile != null)
+                neighbours.push(tile);
+        }
+
+        return neighbours;
+    }
+
     Move(_tile, x, y)
     {
         let path = this.GetTile(x, y);
@@ -300,7 +319,7 @@ class Field
         this.tiles[i] = _tile;
         this.tiles[j] = path;
 
-        if(path.consumable)
+        if(_tile.entity && path.consumable)
         {
             path.Consume(_tile);
             this.ReplaceTile(path, TILE_VOID);
@@ -316,9 +335,10 @@ class Tile
         this._y     = y;
         this._type  = _type;
 
-        this.html   = null;
-        this.walkable = _type == TILE_VOID;
+        this.html       = null;
+        this.walkable   = _type == TILE_VOID;
         this.consumable = false;
+        this.entity     = false;
     }
 
     Init()
@@ -346,8 +366,11 @@ class Tile
 
     Dispose()
     {
-        this.html.remove();
-        this.html = null;
+        if(this.html != null)
+        {
+            this.html.remove();
+            this.html = null;
+        }
     }
 
     set x(_value)
@@ -444,6 +467,8 @@ class Entity extends Tile
         this._health   = this.maxHealth;
 
         this.attack    = 35;
+
+        this.entity    = true;
     }
 
     Render()
@@ -459,8 +484,32 @@ class Entity extends Tile
     {
         super.Dispose();
 
-        this.healthBar.remove();
-        this.healthBar = null;
+        if(this.healthBar != null)
+        {
+            this.healthBar.remove();
+            this.healthBar = null;
+        }
+    }
+
+    Attack()
+    {
+        let targets = game.field.GetNeighbourTiles(this);
+        for(let i in targets)
+        {
+            let target = targets[i];
+
+            if(target.entity)
+                target.Hurt(this.attack);
+        }
+    }
+
+    Hurt(_damage)
+    {
+        this.health -= _damage;
+        if(this.health <= 0)
+        {
+            game.field.ReplaceTile(this, TILE_VOID);
+        }
     }
 
     get health()
