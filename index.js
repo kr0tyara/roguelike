@@ -1,13 +1,14 @@
-const   TILE_SIZE       = 50,
+const   TILE_SIZE   = 50,
 
-        TILE_VOID       = 0,
-        TILE_WALL       = 1,
-        TILE_POTION     = 2,
-        TILE_SWORD      = 3,
-        TILE_ENEMY      = 4,
-        TILE_PLAYER     = 5,
+        TILE_VOID                   = 0,
+        TILE_WALL                   = 1,
+        TILE_CONSUMABLE_POTION      = 2,
+        TILE_CONSUMABLE_SWORD       = 3,
+        TILE_ENEMY_SNIFFER          = 4,
+        TILE_ENEMY_HUNTER           = 5,
+        TILE_PLAYER                 = 6,
         
-        TILE_CLASSES    = ['', 'tileW', 'tileHP', 'tileSW', 'tileE', 'tileP'];
+        TILE_CLASSES    = ['', 'tileW', 'tileHP', 'tileSW', 'tileES', 'tileEH', 'tileP'];
 
 class Game
 {
@@ -32,25 +33,26 @@ class Game
         {
             case 'KeyW':
             case 'ArrowUp':
-                this.field.Move(this.player, this.player.x, this.player.y - 1);
+                this.player.Move(0, -1);
                 break;
                 
             case 'KeyA':
             case 'ArrowLeft':
-                this.field.Move(this.player, this.player.x - 1, this.player.y);
+                this.player.Move(-1, 0);
                 break;
                 
             case 'KeyS':
             case 'ArrowDown':
-                this.field.Move(this.player, this.player.x, this.player.y + 1);
+                this.player.Move(0, 1);
                 break;
                 
             case 'KeyD':
             case 'ArrowRight':
-                this.field.Move(this.player, this.player.x + 1, this.player.y);
+                this.player.Move(1, 0);
                 break;
 
             case 'Space':
+                e.preventDefault();
                 this.player.Attack();
                 break;
         }
@@ -72,8 +74,7 @@ class Field
             let x = i % this.width;
             let y = Math.floor(i / this.width);
 
-            let tile = new Tile(x, y, TILE_VOID);
-            this.tiles[i] = tile;
+            this.CreateTile(x, y, TILE_VOID, true);
         }
 
         this.player = null;
@@ -102,7 +103,8 @@ class Field
 
             potions: {count: 10},
             swords:  {count: 2},
-            enemies: {count: 10},
+
+            enemies: {sniffers: 8, hunters: 2},
         };
 
         for(let i in this.tiles)
@@ -132,9 +134,10 @@ class Field
                 this.ReplaceTileAt(hy[i], y, TILE_VOID);
         }
 
-        this.Spawn(TILE_SWORD,  params.swords.count);
-        this.Spawn(TILE_POTION, params.potions.count);
-        this.Spawn(TILE_ENEMY,  params.enemies.count);
+        this.Spawn(TILE_CONSUMABLE_SWORD,  params.swords.count);
+        this.Spawn(TILE_CONSUMABLE_POTION, params.potions.count);
+        this.Spawn(TILE_ENEMY_SNIFFER,     params.enemies.sniffers);
+        this.Spawn(TILE_ENEMY_HUNTER,      params.enemies.hunters);
 
         this.player = this.Spawn(TILE_PLAYER, 1)[0];
     }
@@ -191,7 +194,7 @@ class Field
             {
                 let available = [];
 
-                // Исключаем уже существующие коридоры
+                // Исключаем из пула уже существующие коридоры
                 for(let j = 0; j < (_horizontal ? this.height : this.width); j++)
                     if(!hallways.includes(j) && !hallways.includes(j - 1) && !hallways.includes(j + 1))
                         available.push(j);
@@ -226,35 +229,45 @@ class Field
         return newTiles;
     }
 
-    CreateTile(x, y, _type)
+    CreateTile(x, y, _type, _initial)
     {
-        let existingTile = this.GetTile(x, y);
-        if(existingTile == null)
-            return;
+        if(!_initial)
+        {
+            let existingTile = this.GetTile(x, y);
+            if(existingTile == null)
+                return;
 
-        existingTile.Dispose();
+            existingTile.Dispose();
+        }
 
-        let tileClass = Tile;
+        let tile = null;
         switch(_type)
         {
             case TILE_PLAYER:
-                tileClass = Player;
+                tile = new Player(x, y, this);
                 break;
             
-            case TILE_ENEMY:
-                tileClass = Enemy;
+            case TILE_ENEMY_HUNTER:
+                tile = new Hunter(x, y, this);
+                break;
+            
+            case TILE_ENEMY_SNIFFER:
+                tile = new Sniffer(x, y, this);
                 break;
 
-            case TILE_SWORD:
-                tileClass = Sword;
+            case TILE_CONSUMABLE_SWORD:
+                tile = new Sword(x, y, this);
                 break;
 
-            case TILE_POTION:
-                tileClass = Potion;
+            case TILE_CONSUMABLE_POTION:
+                tile = new Potion(x, y, this);
+                break;
+
+            default:
+                tile = new Tile(x, y, this, _type);
                 break;
         }
 
-        let tile = new tileClass(x, y, _type);
         tile.Init();
         this.container.append(tile.html);
         this.tiles[x + y * this.width] = tile;
@@ -300,12 +313,24 @@ class Field
 
         return neighbours;
     }
+    FindTilesOfType(_type)
+    {
+        let tiles = [];
+
+        for(let i in this.tiles)
+        {
+            if(this.tiles[i].type == _type)
+                tiles.push(this.tiles[i]);
+        }
+
+        return tiles;
+    }
 
     Move(_tile, x, y)
     {
         let path = this.GetTile(x, y);
         if(path == null || !path.walkable)
-            return;
+            return false;
 
         path.x = _tile.x;
         path.y = _tile.y;
@@ -319,26 +344,33 @@ class Field
         this.tiles[i] = _tile;
         this.tiles[j] = path;
 
-        if(_tile.entity && path.consumable)
-        {
-            path.Consume(_tile);
-            this.ReplaceTile(path, TILE_VOID);
-        }
+        if(_tile instanceof Entity && path instanceof Consumable)
+            _tile.Consume(path);
+
+        return true;
+    }
+
+    Tick()
+    {
+        let enemies = this.tiles.filter((_tile) => _tile instanceof Enemy);
+
+        for(let i in enemies)
+            enemies[i].OnTick();
     }
 }
 
 class Tile
 {
-    constructor(x, y, _type)
+    constructor(x, y, _field, _type)
     {
-        this._x     = x;
-        this._y     = y;
-        this._type  = _type;
+        this._x         = x;
+        this._y         = y;
+        this.field      = _field;
+
+        this._type      = _type;
 
         this.html       = null;
         this.walkable   = _type == TILE_VOID;
-        this.consumable = false;
-        this.entity     = false;
     }
 
     Init()
@@ -420,55 +452,54 @@ class Tile
 
 class Consumable extends Tile
 {
-    constructor(x, y, _type)
+    constructor(x, y, _field, _type)
     {
-        super(x, y, _type);
-
+        super(x, y, _field, _type);
         this.walkable   = true;
-        this.consumable = true;
     }
 
-    Consume(_by)
+    OnConsume(_by)
     {
+        this.field.ReplaceTile(this, TILE_VOID);
     }
 }
 class Potion extends Consumable
 {
-    constructor(x, y)
+    constructor(x, y, _field)
     {
-        super(x, y, TILE_POTION);
+        super(x, y, _field, TILE_CONSUMABLE_POTION);
     }
 
-    Consume(_by)
+    OnConsume(_by)
     {
         _by.health = _by.maxHealth;
+        super.OnConsume(_by);
     }
 }
 class Sword extends Consumable
 {
-    constructor(x, y)
+    constructor(x, y, _field)
     {
-        super(x, y, TILE_SWORD);
+        super(x, y, _field, TILE_CONSUMABLE_SWORD);
     }
 
-    Consume(_by)
+    OnConsume(_by)
     {
         _by.attack += 35;
+        super.OnConsume(_by);
     }
 }
 
 class Entity extends Tile
 {
-    constructor(x, y, _type, _maxHealth)
+    constructor(x, y, _field, _type, _maxHealth, _attack)
     {
-        super(x, y, _type);
+        super(x, y, _field, _type);
 
         this.maxHealth = _maxHealth;
         this._health   = this.maxHealth;
 
-        this.attack    = 35;
-
-        this.entity    = true;
+        this.attack    = _attack;
     }
 
     Render()
@@ -491,16 +522,16 @@ class Entity extends Tile
         }
     }
 
+    Move(_dx, _dy)
+    {
+        return this.field.Move(this, this.x + _dx, this.y + _dy);
+    }
     Attack()
     {
-        let targets = game.field.GetNeighbourTiles(this);
-        for(let i in targets)
-        {
-            let target = targets[i];
-
-            if(target.entity)
-                target.Hurt(this.attack);
-        }
+    }
+    Consume(_item)
+    {
+        _item.OnConsume(this);
     }
 
     Hurt(_damage)
@@ -508,7 +539,7 @@ class Entity extends Tile
         this.health -= _damage;
         if(this.health <= 0)
         {
-            game.field.ReplaceTile(this, TILE_VOID);
+            this.field.ReplaceTile(this, TILE_VOID);
         }
     }
 
@@ -528,16 +559,118 @@ class Entity extends Tile
 
 class Player extends Entity
 {
-    constructor(x, y)
+    constructor(x, y, _field)
     {
-        super(x, y, TILE_PLAYER, 100);
+        super(x, y, _field, TILE_PLAYER, 100, 35);
+    }
+
+    Attack()
+    {
+        let targets  = this.field.GetNeighbourTiles(this);
+        let attacked = false;
+
+        for(let i in targets)
+        {
+            let target = targets[i];
+
+            if(target instanceof Entity)
+            {
+                target.Hurt(this.attack);
+                attacked = true;
+            }
+        }
+
+        if(attacked)
+            this.field.Tick();
+    }
+
+    Move(_dx, _dy)
+    {
+        let moved = super.Move(_dx, _dy);
+
+        if(moved)
+            this.field.Tick();
+
+        return moved;
     }
 }
 class Enemy extends Entity
 {
-    constructor(x, y)
+    constructor(x, y, _field, _type)
     {
-        super(x, y, TILE_ENEMY, 100);
+        super(x, y, _field, _type, 100, 20);
+    }
+
+    SniffTarget()
+    {
+        let targets = this.field.GetNeighbourTiles(this);
+        for(let i in targets)
+        {
+            let target = targets[i];
+
+            if(target instanceof Player)
+                return target;
+        }
+
+        return null;
+    }
+
+    Attack()
+    {
+        let target = this.SniffTarget();
+        if(target != null)
+            target.Hurt(this.attack);
+    }
+
+    OnTick()
+    {
+        if(this.SniffTarget() != null)
+            this.Attack();
+        else
+            this.DoJob();
+    }
+
+    DoJob()
+    {
+    }
+}
+
+class Sniffer extends Enemy
+{
+    constructor(x, y, _field)
+    {
+        super(x, y, _field, TILE_ENEMY_SNIFFER);
+    }
+
+    DoJob()
+    {
+        let dir = Utils.RandomArray([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]);
+        this.Move(dir[0], dir[1]);
+    }
+}
+
+class Hunter extends Enemy
+{
+    constructor(x, y, _field)
+    {
+        super(x, y, _field, TILE_ENEMY_HUNTER);
+    }
+
+    DoJob()
+    {
+        let player = this.field.FindTilesOfType(TILE_PLAYER)[0];
+
+        let dx = player.x - this.x;
+        let dy = player.y - this.y;
+
+        let stepX = dx == 0 ? 0 : dx > 0 ? 1 : -1;
+        let stepY = dy == 0 ? 0 : dy > 0 ? 1 : -1;
+
+        let tryX = Math.abs(dx) > Math.abs(dy);
+
+        let moved = this.Move(tryX ? stepX : 0, tryX ? 0 : stepY);
+        if(!moved)
+            this.Move(tryX ? 0 : stepX, tryX ? stepY : 0);
     }
 }
 
