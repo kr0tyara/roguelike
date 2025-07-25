@@ -10,6 +10,8 @@ class Entity extends Tile
 
         this.attack    = _attack;
         this._armed    = 0;
+
+        this.hurtAnimation = null;
     }
 
     Render()
@@ -60,21 +62,26 @@ class Entity extends Tile
         if(this.html != null)
         {
             this.html.classList.add('hurt');
-            setTimeout(() => {
-                if(this.html != null)
-                    this.html.classList.remove('hurt');
 
-                if(!this.alive)
-                    this.Destroy();
-            }, 200);
+            if(this.hurtAnimation != null)
+                clearTimeout(this.hurtAnimation);
+
+            this.hurtAnimation = setTimeout(this.FinishHurtAnimation.bind(this), 200);
         }
-
-        if(this.health <= 0)
-            this.Die();
     }
+    FinishHurtAnimation()
+    {
+        this.hurtAnimation = null;
+
+        if(this.html != null)
+            this.html.classList.remove('hurt');
+
+        if(!this.alive)
+            this.Destroy();
+    }
+
     Die()
     {
-        this.alive = false;
     }
     Destroy()
     {
@@ -88,6 +95,13 @@ class Entity extends Tile
     set health(_value)
     {
         this._health = Math.min(_value, this.maxHealth);
+        if(this._health <= 0 && this.alive)
+        {
+            this._health = 0;
+            this.alive = false;
+            this.Die();
+        }
+
         if(this.healthBar != null)
             this.healthBar.style.width = `${this._health / this.maxHealth * 100}%`;
 
@@ -122,20 +136,29 @@ class Player extends Entity
         this.immunityTick = 0;
     }
 
+    FindTargets()
+    {
+        let neighbours  = this.field.GetNeighbourTiles(this);
+        let targets = [];
+
+        for(let i in neighbours)
+        {
+            if(neighbours[i] instanceof Entity && neighbours[i].alive)
+                targets.push(neighbours[i]);
+        }
+
+        return targets;
+    }
+
     Attack()
     {
-        let targets  = this.field.GetNeighbourTiles(this);
+        let targets  = this.FindTargets();
         let attacked = false;
-
+        
         for(let i in targets)
         {
-            let target = targets[i];
-
-            if(target instanceof Entity)
-            {
-                target.Hurt(this.attack);
-                attacked = true;
-            }
+            targets[i].Hurt(this.attack);
+            attacked = true;
         }
 
         if(attacked)
@@ -145,6 +168,15 @@ class Player extends Entity
     Move(_dx, _dy)
     {
         let moved = super.Move(_dx, _dy);
+
+        if(moved)
+        {
+            // Чтобы враг не атаковал, как только подходишь к нему
+            let targets = this.FindTargets();
+            for(let i in targets)
+                targets[i].blinded = true;
+        }
+
         this.field.Tick();
 
         return moved;
@@ -179,8 +211,10 @@ class Enemy extends Entity
     {
         super(x, y, _field, _type, 100, 10);
 
-        this.attackCooldown = 2;
+        this.attackCooldown = 1;
         this.attackTick = 0;
+
+        this.blinded = false;
 
         this.loot = TILE_VOID;
     }
@@ -208,8 +242,20 @@ class Enemy extends Entity
 
     OnTick()
     {
+        if(!this.alive)
+            return;
+
+        if(this.blinded)
+        {
+            this.blinded = false;
+            return;
+        }
+
         if(this.attackTick > 0)
+        {
             this.attackTick--;
+            return;
+        }
 
         if(this.SniffTarget() != null)
         {
@@ -230,11 +276,14 @@ class Enemy extends Entity
     Consume(_item)
     {
         super.Consume(_item);
-        this.loot = _item.type;
+
+        if(_item.type == TILE_CONSUMABLE_SWORD)
+            this.loot = _item.type;
     }
     Destroy()
     {
         this.field.ReplaceTile(this, this.loot);
+        this.field.CheckWin();
     }
 }
 

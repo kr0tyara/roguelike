@@ -29,7 +29,7 @@ class Game
 
     KeyDown(e)
     {
-        if(this.field.player == null)
+        if(this.field.player == null || this.field.win)
         {
             this.init();
             return;
@@ -243,6 +243,15 @@ class Field
         }
     }
 
+    CheckWin()
+    {
+        if(this.FindTilesOfType(TILE_ENEMY_HUNTER).length == 0 && this.FindTilesOfType(TILE_ENEMY_SNIFFER).length == 0)
+        {
+            this.win = true;
+            alert('Все враги повержены!\nНажмите любую клавишу, чтобы попасть в новое подземелье.');
+        }
+    }
+
     CreateTile(x, y, _type, _initial)
     {
         if(!_initial)
@@ -312,15 +321,7 @@ class Field
     }
     FindTilesOfType(_type)
     {
-        let tiles = [];
-
-        for(let i in this.tiles)
-        {
-            if(this.tiles[i].type == _type)
-                tiles.push(this.tiles[i]);
-        }
-
-        return tiles;
+        return this.tiles.filter((_tile) => _tile.type == _type);
     }
     
     ReplaceTile(_tile, _type)
