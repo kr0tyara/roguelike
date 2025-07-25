@@ -34,6 +34,7 @@ class Sword extends Consumable
     OnConsume(_by)
     {
         _by.attack += (_by instanceof Player ? 35 : 10);
+        _by.armed++;
         super.OnConsume(_by);
     }
 }

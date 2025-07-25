@@ -9,6 +9,7 @@ class Entity extends Tile
         this._health   = this.maxHealth;
 
         this.attack    = _attack;
+        this._armed    = 0;
     }
 
     Render()
@@ -19,16 +20,21 @@ class Entity extends Tile
         this.healthBar.className = 'health';
         this.healthBar.style.width = `${this.health / this.maxHealth * 100}%`;
         this.html.appendChild(this.healthBar);
+
+        this.armedIcon = document.createElement('div');
+        this.armedIcon.className = 'armed';
+        this.armedIcon.style.display = 'none';
+        this.html.appendChild(this.armedIcon);
     }
     Dispose()
     {
         super.Dispose();
 
-        if(this.healthBar != null)
-        {
-            this.healthBar.remove();
-            this.healthBar = null;
-        }
+        this.healthBar.remove();
+        this.armedIcon.remove();
+
+        delete this.healthBar;
+        delete this.armedIcon;
     }
 
     Move(_dx, _dy)
@@ -55,7 +61,8 @@ class Entity extends Tile
         {
             this.html.classList.add('hurt');
             setTimeout(() => {
-                this.html.classList.remove('hurt');
+                if(this.html != null)
+                    this.html.classList.remove('hurt');
 
                 if(!this.alive)
                     this.Destroy();
@@ -85,6 +92,23 @@ class Entity extends Tile
             this.healthBar.style.width = `${this._health / this.maxHealth * 100}%`;
 
         return this._health;
+    }
+
+    get armed()
+    {
+        return this._armed;
+    }
+    set armed(_value)
+    {
+        this._armed = _value;
+
+        if(this.armedIcon != null)
+        {
+            this.armedIcon.style.display = _value > 0 ? 'block' : 'none';
+            this.armedIcon.style.height = `${_value * 12}px`;
+        }
+
+        return this._armed;
     }
 }
 
