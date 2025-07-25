@@ -88,8 +88,7 @@ class LevelGenerator
             enemies: {sniffers: 8, hunters: 2},
         };
 
-        for(let i in this.field.tiles)
-            this.field.ReplaceTile(this.field.tiles[i], TILE_WALL);
+        this.field.Fill(0, 0, this.field.width, this.field.height, TILE_WALL);
 
         let rooms = this.MakeRooms(params.rooms, params.width, params.height);
         for(let i in rooms)
@@ -181,7 +180,7 @@ class LevelGenerator
 
     Spawn(_tile, _count)
     {
-        let freeTiles = this.field.tiles.filter((_tile) => _tile.type == TILE_VOID);
+        let freeTiles = this.field.FindTilesOfType([TILE_VOID]);
         if(freeTiles.length < _count)
         {
             console.error(`Недостаточно свободных клеток!\nДоступно: ${freeTiles.length}\nТребуется: ${_count}`);
