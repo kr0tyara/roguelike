@@ -55,8 +55,10 @@ class Entity extends Tile
         {
             this.html.classList.add('hurt');
             setTimeout(() => {
-                if(this.html != null)
-                    this.html.classList.remove('hurt')
+                this.html.classList.remove('hurt');
+
+                if(!this.alive)
+                    this.Destroy();
             }, 200);
         }
 
@@ -66,6 +68,9 @@ class Entity extends Tile
     Die()
     {
         this.alive = false;
+    }
+    Destroy()
+    {
         this.field.ReplaceTile(this, TILE_VOID);
     }
 
@@ -143,6 +148,7 @@ class Player extends Entity
         this.field.player = null;
     }
 }
+
 class Enemy extends Entity
 {
     constructor(x, y, _field, _type)
@@ -151,6 +157,8 @@ class Enemy extends Entity
 
         this.attackCooldown = 2;
         this.attackTick = 0;
+
+        this.loot = TILE_VOID;
     }
 
     SniffTarget()
@@ -194,6 +202,16 @@ class Enemy extends Entity
     DoJob()
     {
     }
+    
+    Consume(_item)
+    {
+        super.Consume(_item);
+        this.loot = _item.type;
+    }
+    Destroy()
+    {
+        this.field.ReplaceTile(this, this.loot);
+    }
 }
 
 class Sniffer extends Enemy
@@ -215,6 +233,8 @@ class Hunter extends Enemy
     constructor(x, y, _field)
     {
         super(x, y, _field, TILE_ENEMY_HUNTER);
+
+        this.health = 150;
     }
 
     DoJob()
