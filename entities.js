@@ -39,6 +39,20 @@ class Entity extends Tile
         delete this.armedIcon;
     }
 
+    FindTargets()
+    {
+        let neighbours  = this.field.GetNeighbourTiles(this);
+        let targets = [];
+
+        for(let i in neighbours)
+        {
+            if(neighbours[i] instanceof Entity && neighbours[i].alive)
+                targets.push(neighbours[i]);
+        }
+
+        return targets;
+    }
+
     Move(_dx, _dy)
     {
         return this.field.Move(this, this.x + _dx, this.y + _dy);
@@ -58,23 +72,16 @@ class Entity extends Tile
     Hurt(_damage)
     {
         this.health -= _damage;
+        this.html.classList.add('hurt');
 
-        if(this.html != null)
-        {
-            this.html.classList.add('hurt');
-
-            if(this.hurtAnimation != null)
-                clearTimeout(this.hurtAnimation);
-
-            this.hurtAnimation = setTimeout(this.FinishHurtAnimation.bind(this), 200);
-        }
+        if(this.hurtAnimation != null)
+            clearTimeout(this.hurtAnimation);
+        this.hurtAnimation = setTimeout(this.FinishHurtAnimation.bind(this), 200);
     }
     FinishHurtAnimation()
     {
         this.hurtAnimation = null;
-
-        if(this.html != null)
-            this.html.classList.remove('hurt');
+        this.html.classList.remove('hurt');
 
         if(!this.alive)
             this.Destroy();
@@ -102,9 +109,7 @@ class Entity extends Tile
             this.Die();
         }
 
-        if(this.healthBar != null)
-            this.healthBar.style.width = `${this._health / this.maxHealth * 100}%`;
-
+        this.healthBar.style.width = `${this._health / this.maxHealth * 100}%`;
         return this._health;
     }
 
@@ -116,11 +121,8 @@ class Entity extends Tile
     {
         this._armed = _value;
 
-        if(this.armedIcon != null)
-        {
-            this.armedIcon.style.display = _value > 0 ? 'block' : 'none';
-            this.armedIcon.style.height = `${_value * 12}px`;
-        }
+        this.armedIcon.style.display = _value > 0 ? 'block' : 'none';
+        this.armedIcon.style.height = `${_value * 12}px`;
 
         return this._armed;
     }
@@ -134,20 +136,6 @@ class Player extends Entity
 
         this.immunityTime = 2;
         this.immunityTick = 0;
-    }
-
-    FindTargets()
-    {
-        let neighbours  = this.field.GetNeighbourTiles(this);
-        let targets = [];
-
-        for(let i in neighbours)
-        {
-            if(neighbours[i] instanceof Entity && neighbours[i].alive)
-                targets.push(neighbours[i]);
-        }
-
-        return targets;
     }
 
     Attack()
@@ -197,11 +185,11 @@ class Player extends Entity
         this.immunityTick = this.immunityTime;
     }
 
-    Die()
+    Destroy()
     {
-        super.Die();
+        super.Destroy();
         alert('Игра окончена!\nНажмите любую клавишу, чтобы начать заново.');
-        this.field.player = null;
+        delete this.field.player;
     }
 }
 
@@ -221,13 +209,11 @@ class Enemy extends Entity
 
     SniffTarget()
     {
-        let targets = this.field.GetNeighbourTiles(this);
+        let targets = this.FindTargets();
         for(let i in targets)
         {
-            let target = targets[i];
-
-            if(target instanceof Player)
-                return target;
+            if(targets[i] instanceof Player)
+                return targets[i];
         }
 
         return null;
@@ -251,12 +237,6 @@ class Enemy extends Entity
             return;
         }
 
-        if(this.attackTick > 0)
-        {
-            this.attackTick--;
-            return;
-        }
-
         if(this.SniffTarget() != null)
         {
             if(this.attackTick == 0)
@@ -267,6 +247,9 @@ class Enemy extends Entity
         }
         else
             this.DoJob();
+
+        if(this.attackTick > 0)
+            this.attackTick--;
     }
 
     DoJob()
@@ -307,12 +290,12 @@ class Hunter extends Enemy
     {
         super(x, y, _field, TILE_ENEMY_HUNTER);
 
-        this.health = 150;
+        this.maxHealth = this._health = 150;
     }
 
     DoJob()
     {
-        let player = this.field.FindTilesOfType(TILE_PLAYER)[0];
+        let player = this.field.FindTilesOfType([TILE_PLAYER])[0];
         if(player == null)
             return;
 

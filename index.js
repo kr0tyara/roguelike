@@ -95,25 +95,16 @@ class LevelGenerator
         for(let i in rooms)
         {
             let room = rooms[i];
-
-            for(let x = room.x0; x < room.x1; x++)
-                for(let y = room.y0; y < room.y1; y++)
-                    this.field.ReplaceTileAt(x, y, TILE_VOID);
+            this.field.Fill(room.x0, room.y0, room.x1, room.y1, TILE_VOID);
         }
 
         let hx = this.MakeHallways(rooms, params.hallwaysX, true);
         for(let i in hx)
-        {
-            for(let x = 0; x < this.field.width; x++)
-                this.field.ReplaceTileAt(x, hx[i], TILE_VOID);
-        }
+            this.field.Fill(0, hx[i], this.field.width, hx[i] + 1, TILE_VOID);
 
         let hy = this.MakeHallways(rooms, params.hallwaysY, false);
         for(let i in hy)
-        {
-            for(let y = 0; y < this.field.height; y++)
-                this.field.ReplaceTileAt(hy[i], y, TILE_VOID);
-        }
+            this.field.Fill(hy[i], 0, hy[i] + 1, this.field.height, TILE_VOID);
 
         this.Spawn(TILE_CONSUMABLE_SWORD,  params.swords.count);
         this.Spawn(TILE_CONSUMABLE_POTION, params.potions.count);
@@ -134,6 +125,7 @@ class LevelGenerator
             let y0 = Utils.Random(1, this.field.height - _widthLimit.min - 1);
 
             let width  = Utils.Random(_widthLimit.min, _widthLimit.max);
+            // Если выходит за пределы комнаты, обрезаем
             if(x0 + width > this.field.width - 1)
                 width -= (x0 + width) - (this.field.width - 1);
 
@@ -245,7 +237,7 @@ class Field
 
     CheckWin()
     {
-        if(this.FindTilesOfType(TILE_ENEMY_HUNTER).length == 0 && this.FindTilesOfType(TILE_ENEMY_SNIFFER).length == 0)
+        if(this.FindTilesOfType([TILE_ENEMY_HUNTER, TILE_ENEMY_SNIFFER]).length == 0)
         {
             this.win = true;
             alert('Все враги повержены!\nНажмите любую клавишу, чтобы попасть в новое подземелье.');
@@ -304,6 +296,10 @@ class Field
         
         return this.tiles[x + y * this.width];
     }
+    FindTilesOfType(_types)
+    {
+        return this.tiles.filter((_tile) => _types.includes(_tile.type));
+    }
     GetNeighbourTiles(_tile)
     {
         let rays = [[0, 1], [1, 0], [0, -1], [-1, 0]];
@@ -319,28 +315,26 @@ class Field
 
         return neighbours;
     }
-    FindTilesOfType(_type)
-    {
-        return this.tiles.filter((_tile) => _tile.type == _type);
-    }
-    
-    ReplaceTile(_tile, _type)
-    {
-        return this.CreateTile(_tile.x, _tile.y, _type);
-    }
-    ReplaceTileAt(x, y, _type)
-    {
-        return this.CreateTile(x, y, _type);
-    }
 
     IsTileFree(x, y)
     {
         let tile = this.GetTile(x, y);
 
         if(tile == null)
-            return true;
+            return false;
 
         return tile.type == TILE_VOID;
+    }
+    
+    ReplaceTile(_tile, _type)
+    {
+        return this.CreateTile(_tile.x, _tile.y, _type);
+    }
+    Fill(x0, y0, x1, y1, _type)
+    {
+        for(let x = x0; x < x1; x++)
+            for(let y = y0; y < y1; y++)
+                this.CreateTile(x, y, _type);
     }
 
     Move(_tile, x, y)
@@ -398,9 +392,7 @@ class Tile
     Render()
     {
         if(this.html != null)
-        {
             this.Dispose();
-        }
 
         let tile = document.createElement('div');
 
@@ -415,19 +407,14 @@ class Tile
 
     Dispose()
     {
-        if(this.html != null)
-        {
-            this.html.remove();
-            this.html = null;
-        }
+        this.html.remove();
+        delete this.html;
     }
 
     set x(_value)
     {
         this._x = _value;
-        if(this.html != null)
-            this.html.style.left = `${this._x * TILE_SIZE}px`;
-
+        this.html.style.left = `${this._x * TILE_SIZE}px`;
         return this._x;
     }
     get x()
@@ -438,9 +425,7 @@ class Tile
     set y(_value)
     {
         this._y = _value;
-        if(this.html != null)
-            this.html.style.top = `${this._y * TILE_SIZE}px`;
-
+        this.html.style.top = `${this._y * TILE_SIZE}px`;
         return this._x;
     }
     get y()
@@ -451,9 +436,7 @@ class Tile
     set type(_value)
     {
         this._type = _value;
-        if(this.html != null)
-            this.html.className = `tile ${this.className}`;
-
+        this.html.className = `tile ${this.className}`;
         return this._type;
     }
     get type()
